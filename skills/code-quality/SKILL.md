@@ -435,6 +435,7 @@ packages, exit 1 on failure, and take `--exclude` globs. Run with `--help` for t
 | `scripts/complexity_gate.py` | cyclomatic **and cognitive** per function, params, NLOC, **CRAP** from lcov / Cobertura / JaCoCo / Clover / Go cover profiles | `lizard` ≥ 1.24 |
 | `scripts/halstead_gate.py` | Halstead difficulty: gated per function for Python; per file elsewhere, advisory unless `--file-max` is set | `radon`, `multimetric` |
 | `scripts/comment_density.py` | comment ratio, narrating comments, commented-out code | – |
+| `scripts/strict_gate.py` | Strict on part of a Python project: 100% line and branch coverage (coverage.py `coverage.json`) and zero surviving mutants (`mutmut results`) for files matching `--strict` globs; the rest stays on Standard | – |
 | `scripts/mutation_score.py` | mutation score from Stryker, PIT, mutmut, gremlins and cargo-mutants reports, on covered code (default ≥ 80%) or total; fails when changed code has mutants but none covered; `--max-survived 0` for Strict | – |
 | `scripts/convention_census.py` | counts each way of calling services, retrying and logging per module (10 languages); sanctioned paths via `--allow`; baseline that may only shrink; `--zero` once converged | – |
 | `scripts/suppression_audit.py` | lint/coverage/mutation suppressions, skipped tests, any-types (catch variables and `--any-type-allow` boundary files exempt), TODOs; blanket check; ratchet baseline | – |
