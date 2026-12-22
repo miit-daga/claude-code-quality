@@ -57,6 +57,7 @@ def _any_branches(files: list[FileDetail]) -> bool:
 
 def _lcov(text: str) -> DetailReport:
     lines: dict[str, dict[int, bool]] = {}
+    totals: dict[str, dict[str, int]] = {}
     arms: dict[str, dict[tuple[int, str], bool]] = {}
     current = ""
     for raw in text.splitlines():
@@ -65,6 +66,9 @@ def _lcov(text: str) -> DetailReport:
             current = value.strip()
             lines.setdefault(current, {})
             arms.setdefault(current, {})
+        elif kind in ("LF", "LH"):
+            seen_totals = totals.setdefault(current, {})
+            seen_totals[kind] = max(seen_totals.get(kind, 0), int(value))
         elif kind == "DA":
             num, hits = value.split(",")[:2]
             seen = lines[current]
@@ -77,6 +81,9 @@ def _lcov(text: str) -> DetailReport:
     files = []
     for path, seen in lines.items():
         detail = FileDetail([path], {n for n, hit in seen.items() if not hit})
+        found, run = (totals.get(path, {}).get(k, 0) for k in ("LF", "LH"))
+        if not seen and run < found:  # totals without line records
+            detail.line_rate = run / found
         by_line: dict[int, list[bool]] = {}
         for (num, _arm), hit in arms[path].items():
             by_line.setdefault(num, []).append(hit)
@@ -108,6 +115,11 @@ def _go_profile(text: str) -> DetailReport:
 
 def _coverage_py(text: str) -> DetailReport:
     data = json.loads(text)
+    if not isinstance(data.get("files"), dict):
+        raise ValueError(
+            "unrecognised coverage JSON. Use coverage.py's coverage.json, lcov, Cobertura, JaCoCo, "
+            "Clover or a Go cover profile (Vitest and Jest: add the lcov reporter)"
+        )
     files = []
     for path, entry in data["files"].items():
         detail = FileDetail([path], set(entry["missing_lines"]))
@@ -129,11 +141,17 @@ def _cobertura_line(detail: FileDetail, line: ET.Element) -> None:
 
 
 def _cobertura_class(detail: FileDetail, cls: ET.Element) -> None:
-    own_lines = cls.findall("lines/line") or list(cls.iter("line"))
+    listed = cls.findall("lines/line")
+    own_lines = listed or list(cls.iter("line"))
+    all_hit = all(int(line.get("hits", "0")) for line in own_lines)
+    line_rate, branch_rate = (float(cls.get(k) or default) for k, default in (("line-rate", 1), ("branch-rate", 0)))
+    # Nothing to run: Vitest rates a types-only file 0, with no lines of its own and at most a
+    # made-up method that counts as hit.
+    if not listed and all_hit and line_rate == 0:
+        return
     for line in own_lines:
         _cobertura_line(detail, line)
-    line_rate, branch_rate = (float(cls.get(k) or default) for k, default in (("line-rate", 1), ("branch-rate", 0)))
-    if line_rate < 1 and all(int(line.get("hits", "0")) for line in own_lines):
+    if line_rate < 1 and all_hit:
         # dotnet-coverage: `{ get; set; }` with an unused setter is a hit line in the class list,
         # and a miss only in the method list. (Istanbul puts function hits there, so it is not
         # read unless the class admits to a gap.)

@@ -331,7 +331,7 @@ potential-bugs:
 
 ## One command for every gate
 
-`Makefile` at the repo root; hooks, CI and CLAUDE.md all call `make quality`. Vendor the scripts into `tools/quality/` (with `_files.py` and `coverage_formats.py`) and `pip install lizard radon multimetric diff-cover`.
+`Makefile` at the repo root; hooks, CI and CLAUDE.md all call `make quality`. Vendor the scripts into `tools/quality/` (with `_files.py` and `coverage_formats.py`; `strict_gate.py` also needs `coverage_detail.py`, `mutation_score.py` and `report_paths.py`) and `pip install lizard radon multimetric diff-cover`.
 
 ```make
 S := tools/quality

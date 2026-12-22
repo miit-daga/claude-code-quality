@@ -64,6 +64,7 @@ quality: quality-fast
 	python $(S)/mutation_score.py <report> --min-covered 80        # Strict: --max-survived 0
 	# Strict on part of the repo, any language (globs from the repo root; both options repeat):
 	# python $(S)/strict_gate.py --coverage <report> --mutation <report> --strict 'src/payments/*'
+	# Add --require-mutants when mutation runs on the whole project, not only on changed files.
 
 .PHONY: quality quality-fast
 ```
@@ -80,9 +81,31 @@ input in dedicated boundary files, pass them with `--any-type-allow 'src/boundar
 
 CI machines and teammates don't have `~/.claude/skills/`. Copy the scripts the
 project uses into the repo (for example `tools/quality/`), keep `_files.py` and
-`coverage_formats.py` alongside them, and add their pip dependencies (`lizard`,
+`coverage_formats.py` alongside them (`strict_gate.py` also needs `coverage_detail.py`,
+`mutation_score.py` and `report_paths.py`), and add their pip dependencies (`lizard`,
 `radon`, `multimetric`) to the project's dev dependencies. Commit them. They are
 then part of the project's own quality tooling.
+
+### `strict_gate.py`: which files to leave out, and where to run it
+
+Every file matched by `--strict` has to be in a coverage report. Files with nothing to run never
+are, so name them with `--exclude`. Empty files, tests, stylesheets, `*.d.ts`, `package-info.java`
+and Rust files with only `mod`/`use` lines are left out already.
+
+| Language | Usual excludes |
+|---|---|
+| TypeScript | files with only types or interfaces, for example `'*/types.ts'` |
+| Go | files with only types, interfaces or constants, `doc.go` |
+| Java, Kotlin, C#, PHP | interfaces, annotations, enums without code |
+| .NET | classes with only auto-properties, when dotnet-coverage leaves them out |
+
+- Leave each report where the tool wrote it. A name such as `src/a.ts` is read from the report's own
+  project folder; if it still fits files in two projects, the gate fails instead of guessing.
+- "none of its files are in this folder" means the report has another path prefix, for example
+  `/app/src/...` from a Docker build of `backend/`. Run the gate from the sub-project
+  (`cd backend`), with `--strict` globs from there. Go modules in a subfolder work from the root.
+- For mutmut use `mutmut results --all true`; the short form leaves killed mutants out, so a fully
+  tested file and a file that was never mutated look the same.
 
 ## 3. Layer 1: Claude Code hooks
 

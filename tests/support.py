@@ -9,6 +9,9 @@ from pathlib import Path
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "skills" / "code-quality" / "scripts"
 
+LCOV_FULL = "SF:{0}\nDA:1,1\nBRDA:1,0,0,1\nBRDA:1,0,1,2\nend_of_record\n"
+LCOV_GAPS = "SF:{0}\nDA:1,1\nDA:2,0\nDA:3,0\nDA:7,0\nBRDA:1,0,0,1\nBRDA:1,0,1,-\nend_of_record\n"
+
 
 class Project(unittest.TestCase):
     def setUp(self):

@@ -144,7 +144,8 @@ takes real CI time even when it runs only on changed code.
 
 Add the config files from the language reference with the budgets filled in. Copy
 the bundled scripts the project will use into the repo (for example `tools/quality/`,
-including `_files.py` and `coverage_formats.py`) and add `lizard`, `radon` and
+including `_files.py` and `coverage_formats.py`, plus `coverage_detail.py`, `mutation_score.py` and
+`report_paths.py` if it uses `strict_gate.py`) and add `lizard`, `radon` and
 `multimetric` to its dev dependencies. CI and teammates don't have `~/.claude/skills/`.
 Then
 create **one command** that runs every gate, fast checks first: format check → lint
@@ -435,7 +436,7 @@ packages, exit 1 on failure, and take `--exclude` globs. Run with `--help` for t
 | `scripts/complexity_gate.py` | cyclomatic **and cognitive** per function, params, NLOC, **CRAP** from lcov / Cobertura / JaCoCo / Clover / Go cover profiles | `lizard` ≥ 1.24 |
 | `scripts/halstead_gate.py` | Halstead difficulty: gated per function for Python; per file elsewhere, advisory unless `--file-max` is set | `radon`, `multimetric` |
 | `scripts/comment_density.py` | comment ratio, narrating comments, commented-out code | – |
-| `scripts/strict_gate.py` | Strict on part of a project, in any language: 100% line and branch coverage (coverage.py JSON, lcov, Cobertura, JaCoCo/Kover, Clover, Go) and zero surviving mutants (Stryker, PIT, `mutmut results`, gremlins, cargo-mutants) for files matching `--strict` globs; the rest stays on Standard. `--exclude` for files with nothing to run, `--lines-only` for tools without branch data. Copy `_files.py`, `coverage_detail.py`, `mutation_score.py` and `report_paths.py` with it | – |
+| `scripts/strict_gate.py` | Strict on part of a project, in any language: 100% line and branch coverage (coverage.py JSON, lcov, Cobertura, JaCoCo/Kover, Clover, Go) and zero surviving mutants (Stryker, PIT, `mutmut results --all true`, gremlins, cargo-mutants) for files matching `--strict` globs; the rest stays on Standard. `--exclude` for files with nothing to run, `--lines-only` for tools without branch data, `--require-mutants` on full mutation runs. Copy `_files.py`, `coverage_detail.py`, `mutation_score.py` and `report_paths.py` with it | – |
 | `scripts/mutation_score.py` | mutation score from Stryker, PIT, mutmut, gremlins and cargo-mutants reports, on covered code (default ≥ 80%) or total; fails when changed code has mutants but none covered; `--max-survived 0` for Strict | – |
 | `scripts/convention_census.py` | counts each way of calling services, retrying and logging per module (10 languages); sanctioned paths via `--allow`; baseline that may only shrink; `--zero` once converged | – |
 | `scripts/suppression_audit.py` | lint/coverage/mutation suppressions, skipped tests, any-types (catch variables and `--any-type-allow` boundary files exempt), TODOs; blanket check; ratchet baseline | – |

@@ -5,10 +5,8 @@ The report samples follow real output of the named tools, cut down to the lines 
 
 import unittest
 
-from support import Project
+from support import LCOV_FULL, LCOV_GAPS, Project
 
-LCOV_FULL = "SF:{0}\nDA:1,1\nBRDA:1,0,0,1\nBRDA:1,0,1,2\nend_of_record\n"
-LCOV_GAPS = "SF:{0}\nDA:1,1\nDA:2,0\nDA:3,0\nDA:7,0\nBRDA:1,0,0,1\nBRDA:1,0,1,-\nend_of_record\n"
 KOTLIN = "// header\npackage com.acme.core\n\nfun fee() = 1\n"
 
 
@@ -244,14 +242,13 @@ class Jvm(Project):
         self.assert_clean(self.run_script(*both, "--strict", "one/src/*"))
         self.assert_gap(self.run_script(*both, "--strict", "two/src/*"), "two/src/com/acme/core/Fee.java: lines")
 
-    def test_aggregated_report_with_the_same_class_twice_checks_both(self):
+    def test_aggregated_report_with_the_same_class_twice_is_refused(self):
         for module in ("one", "two"):
             self.write(f"{module}/src/com/acme/core/Fee.java", "package com.acme.core;\n")
-        groups = "".join(
-            f'<group name="{i}">{jacoco("Fee.java", x)}</group>' for i, x in enumerate((self.FULL, self.GAP))
-        )
-        code = self.coverage(f"<report>{groups}</report>", "--strict", "one/src/*")
-        self.assert_gap(code, "could be any of", "one/src/com/acme/core/Fee.java: lines not covered: 4")
+        text = f"<report>{jacoco('Fee.java', self.FULL)}{jacoco('Fee.java', self.FULL)}</report>"
+        code = self.coverage(text, "--strict", "one/src/*")
+        both = "one/src/com/acme/core/Fee.java, two/src/com/acme/core/Fee.java"
+        self.assert_gap(code, f"com/acme/core/Fee.java could be any of {both}.", "1 problem(s)")
 
     def test_pit(self):
         self.write("src/main/kotlin/core/Fee.kt", KOTLIN)
@@ -265,7 +262,10 @@ class Jvm(Project):
             code, "Fee.kt:2: mutant survived: MathMutator", "Fee.kt:3: mutant in code no test", "2 problem(s)"
         )
         self.assertNotIn("could be any of", self.output)
-        self.assertIn("5 mutants listed in strict files, not scored: {'non_viable': 1}", self.output)
+        self.assertIn(
+            "4 mutants tested in 1 strict files\nnote: mutants the tool leaves out of its score: {'non_viable': 1}",
+            self.output,
+        )
 
 
 class MissingFiles(Project):
@@ -288,11 +288,17 @@ class MissingFiles(Project):
         self.write("src/core/empty.ts", "\n")
         self.assert_clean(self.coverage(self.full, "--strict", "src/core/*"))
 
-    def test_other_languages_are_noted_not_failed(self):
-        self.write("core/b.py")
-        code = self.coverage(self.full, "--strict", "src/core/*", "--strict", "core/*")
-        self.assert_clean(code)
-        self.assertIn("not measured by these coverage reports: .py", self.output)
+    def test_a_second_language_without_a_report_fails(self):
+        self.write("src/core/b.py")
+        self.assert_gap(
+            self.coverage(self.full, "--strict", "src/core/*"), "src/core/b.py: not in the coverage", "1 problem(s)"
+        )
+        self.assert_clean(self.coverage(self.full, "--strict", "src/core/*", "--exclude", "*.py"))
+
+    def test_files_no_tool_measures_are_noted(self):
+        self.write("src/core/a.css")
+        self.assert_clean(self.coverage(self.full, "--strict", "src/core/*"))
+        self.assertIn("no coverage tool measures these: src/core/a.css", self.output)
 
     def test_report_of_another_project_with_the_same_relative_name(self):
         self.write("web/src/core/a.ts")
@@ -392,7 +398,7 @@ class UnusableReports(Project):
     def test_unusable_coverage_reports(self):
         cases = {
             "empty": ("", "no source files found"),
-            "Istanbul's own JSON": ({"/x/a.py": {"statementMap": {}}}, "KeyError"),
+            "Istanbul's own JSON": ({"/x/a.py": {"statementMap": {}}}, "add the lcov reporter"),
             "broken XML": ("<coverage>", "ParseError"),
             "paths from elsewhere": (LCOV_FULL.format("zzz.py"), "none of its files are in this folder"),
         }
@@ -411,7 +417,7 @@ class UnusableReports(Project):
 
     def test_report_covering_no_strict_file(self):
         self.write("b.ts")
-        self.assert_unusable(self.coverage(LCOV_FULL.format("b.ts"), "--strict", "a.py"), "cover none of the --strict")
+        self.assert_gap(self.coverage(LCOV_FULL.format("b.ts"), "--strict", "a.py"), "a.py: not in the coverage report")
 
     def test_missing_report(self):
         self.assert_unusable(self.run_script("--coverage", "nope.xml", "--strict", "a.py"), "FileNotFoundError")

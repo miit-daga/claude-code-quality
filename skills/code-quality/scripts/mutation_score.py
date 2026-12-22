@@ -82,6 +82,11 @@ class Mutant:
     line: int  # 0 when the report has no line
     status: str
     what: str
+    exact: bool = False  # aliases are full paths from the project folder, never just a tail
+
+    @property
+    def label(self) -> str:
+        return self.what if self.exact else self.aliases[-1]
 
 
 def count(mutants: list[Mutant]) -> Counts:
@@ -98,7 +103,7 @@ def stryker_mutants(data: dict) -> list[Mutant]:
             (f"{root}/{path}", path) if root else (path,),
             mutant.get("location", {}).get("start", {}).get("line", 0),
             mutant["status"],
-            f"{mutant.get('mutatorName', '')} -> {' '.join(mutant.get('replacement', '').split())[:60]}",
+            f"{mutant.get('mutatorName', '')} -> {' '.join((mutant.get('replacement') or '').split())[:60]}",
         )
         for path, file in data["files"].items()
         for mutant in file.get("mutants", [])
@@ -160,15 +165,19 @@ def pit_mutants(text: str) -> list[Mutant]:
 
 
 def mutmut_mutants(text: str) -> list[Mutant]:
-    """`mutmut results`: one `package.module.x_function__mutmut_1: status` line per mutant."""
+    """`mutmut results`: one `package.module.x_function__mutmut_1: status` line per mutant.
+
+    Without `--all true` it leaves killed mutants out.
+    """
     found = []
     for raw in text.splitlines():
         name, _, status = raw.strip().rpartition(": ")
         if "__mutmut_" not in name:
             continue
         module = name.rpartition(".")[0].replace(".", "/")
-        aliases = (f"{module}.py", f"{module}/__init__.py")
-        found.append(Mutant(aliases, 0, status.replace("no tests", "no_tests"), name))
+        # mutmut names are the path from the project folder, with only a leading `src.` removed.
+        aliases = tuple(f"{top}{module}{end}" for top in ("src/", "") for end in (".py", "/__init__.py"))
+        found.append(Mutant(aliases, 0, status.replace("no tests", "no_tests"), name, exact=True))
     if text.strip() and not found:
         raise ValueError("not a mutation report this script knows")
     return found
@@ -195,7 +204,7 @@ def load_mutants(path: Path) -> list[Mutant]:
 
 
 def load(path: Path) -> tuple[str, Counts]:
-    text = path.read_text(encoding="utf-8", errors="replace")
+    text = path.read_text(encoding="utf-8-sig", errors="replace")
     if text.lstrip().startswith("<"):
         return "PIT", count(pit_mutants(text))
     data = json.loads(text)
