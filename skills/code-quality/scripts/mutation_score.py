@@ -76,20 +76,41 @@ class Counts:
         return 100.0 * self.killed / valid if valid else None
 
 
-def from_stryker(data: dict) -> Counts:
+@dataclass(frozen=True)
+class Mutant:
+    aliases: tuple[str, ...]  # the ways the report may be naming the file
+    line: int  # 0 when the report has no line
+    status: str
+    what: str
+
+
+def count(mutants: list[Mutant]) -> Counts:
     counts = Counts()
-    for file in data["files"].values():
-        for mutant in file.get("mutants", []):
-            counts.add(mutant["status"])
+    for mutant in mutants:
+        counts.add(mutant.status)
     return counts
 
 
-def from_gremlins(data: dict) -> Counts:
-    counts = Counts()
-    for file in data["files"]:
-        for mutation in file.get("mutations", []):
-            counts.add(mutation["status"])
-    return counts
+def stryker_mutants(data: dict) -> list[Mutant]:
+    root = data.get("projectRoot", "").rstrip("/\\")
+    return [
+        Mutant(
+            (f"{root}/{path}", path) if root else (path,),
+            mutant.get("location", {}).get("start", {}).get("line", 0),
+            mutant["status"],
+            f"{mutant.get('mutatorName', '')} -> {' '.join(mutant.get('replacement', '').split())[:60]}",
+        )
+        for path, file in data["files"].items()
+        for mutant in file.get("mutants", [])
+    ]
+
+
+def gremlins_mutants(data: dict) -> list[Mutant]:
+    return [
+        Mutant((file["file_name"],), mutation.get("line", 0), mutation["status"], mutation.get("type", ""))
+        for file in data["files"]
+        for mutation in file.get("mutations", [])
+    ]
 
 
 def from_mutmut(data: dict) -> Counts:
@@ -109,23 +130,80 @@ def from_cargo_mutants(data: dict) -> Counts:
     )
 
 
-def from_pit(text: str) -> Counts:
-    counts = Counts()
-    for mutation in ET.fromstring(text).iter("mutation"):
-        counts.add(mutation.get("status", ""))
-    return counts
+CARGO_STATUS = {"CaughtMutant": "caught", "MissedMutant": "missed", "Timeout": "timeout"}
+
+
+def cargo_mutants(data: dict) -> list[Mutant]:
+    found = []
+    for outcome in data["outcomes"]:
+        scenario = outcome["scenario"]
+        if not isinstance(scenario, dict):  # the unmutated "Baseline" run
+            continue
+        mutant = scenario["Mutant"]
+        status = CARGO_STATUS.get(outcome["summary"], "unviable")
+        found.append(Mutant((mutant["file"],), mutant["span"]["start"]["line"], status, mutant["name"]))
+    return found
+
+
+def pit_mutants(text: str) -> list[Mutant]:
+    root = ET.fromstring(text)
+    if root.tag != "mutations":
+        raise ValueError(f"not a PIT report: its root element is <{root.tag}>, not <mutations>")
+    found = []
+    for mutation in root.iter("mutation"):
+        package = mutation.findtext("mutatedClass", "").rpartition(".")[0].replace(".", "/")
+        path = f"{package}/{mutation.findtext('sourceFile', '')}".lstrip("/")
+        mutator = mutation.findtext("mutator", "").rpartition(".")[2]
+        line = int(mutation.findtext("lineNumber", "0"))
+        found.append(Mutant((path,), line, mutation.get("status", ""), mutator))
+    return found
+
+
+def mutmut_mutants(text: str) -> list[Mutant]:
+    """`mutmut results`: one `package.module.x_function__mutmut_1: status` line per mutant."""
+    found = []
+    for raw in text.splitlines():
+        name, _, status = raw.strip().rpartition(": ")
+        if "__mutmut_" not in name:
+            continue
+        module = name.rpartition(".")[0].replace(".", "/")
+        aliases = (f"{module}.py", f"{module}/__init__.py")
+        found.append(Mutant(aliases, 0, status.replace("no tests", "no_tests"), name))
+    if text.strip() and not found:
+        raise ValueError("not a mutation report this script knows")
+    return found
+
+
+def load_mutants(path: Path) -> list[Mutant]:
+    """Every mutant with its file, for gates on part of a project (strict_gate.py)."""
+    text = path.read_text(encoding="utf-8-sig", errors="replace").lstrip()
+    if text.startswith("<"):
+        return pit_mutants(text)
+    if not text.startswith("{"):
+        return mutmut_mutants(text)
+    data = json.loads(text)
+    files = data.get("files")
+    if isinstance(files, dict):
+        return stryker_mutants(data)
+    if isinstance(files, list):
+        return gremlins_mutants(data)
+    if "outcomes" in data:
+        return cargo_mutants(data)
+    if "killed" in data:
+        raise ValueError("it has totals only, not files; pass the output of `mutmut results` instead")
+    raise ValueError("unrecognised mutation report format")
 
 
 def load(path: Path) -> tuple[str, Counts]:
     text = path.read_text(encoding="utf-8", errors="replace")
     if text.lstrip().startswith("<"):
-        return "PIT", from_pit(text)
+        return "PIT", count(pit_mutants(text))
     data = json.loads(text)
     files = data.get("files")
     if isinstance(files, dict):
-        return "Stryker", from_stryker(data)
+        return "Stryker", count(stryker_mutants(data))
     if isinstance(files, list):
-        return "gremlins", from_gremlins(data)
+        return "gremlins", count(gremlins_mutants(data))
     if "killed" in data and "survived" in data:
         return "mutmut", from_mutmut(data)
     if "caught" in data and "missed" in data:

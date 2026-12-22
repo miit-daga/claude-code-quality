@@ -62,6 +62,8 @@ quality: quality-fast
 	<unused dependency tool>
 	<mutation tool, changed files only, writing its report>
 	python $(S)/mutation_score.py <report> --min-covered 80        # Strict: --max-survived 0
+	# Strict on part of the repo, any language (globs from the repo root; both options repeat):
+	# python $(S)/strict_gate.py --coverage <report> --mutation <report> --strict 'src/payments/*'
 
 .PHONY: quality quality-fast
 ```

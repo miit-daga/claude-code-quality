@@ -209,6 +209,7 @@ Vendor the scripts into `tools/quality/` and `pip install lizard radon multimetr
 - coverlet.msbuild (above): `coverage/coverage.cobertura.xml`.
 - coverlet.collector (template default, no thresholds): `dotnet test --collect:"XPlat Code Coverage"` writes `TestResults/<guid>/coverage.cobertura.xml`. It does not work with Microsoft Testing Platform v2 (the .NET 10 native `dotnet test` mode).
 - dotnet-coverage: `dotnet-coverage collect -f cobertura -o coverage.cobertura.xml dotnet test` (no threshold option).
+- Strict on part of the solution: `strict_gate.py --coverage coverage/coverage.cobertura.xml --mutation mutation/reports/mutation-report.json --strict 'src/Shop/Payments/*'`. Seen on real runs: coverlet does not report an auto-property setter that no test uses. dotnet-coverage with static instrumentation (needed where its profiler does not start, for example Linux arm64) writes no branch data and leaves out classes that only have auto-properties, so the gate fails on them until you pass `--lines-only` and `--exclude`.
 
 Then `python <skill-dir>/scripts/complexity_gate.py src --coverage coverage/coverage.cobertura.xml --top 20`.
 

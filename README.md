@@ -171,7 +171,7 @@ exits 1 on failure:
 | `suppression_audit.py` | lint, coverage and mutation suppressions, skipped tests, `any`-style types and TODOs across languages, with a baseline that may only shrink |
 | `format_only_ruff.py` | "formatting-only PR?" guard for adopting ruff format in an existing codebase: prints `true` only when every changed file is `ruff format` of its merge-base version, so CI can skip changed-line gates for that one PR (needs `ruff`) |
 | `format-only-prettier.mjs` | the same guard for Prettier (Node; needs `prettier`) |
-| `strict_gate.py` | the Strict profile on chosen paths of a Python project: 100% line and branch coverage (from coverage.py's `coverage.json`) and zero surviving mutants (from `mutmut results`) for files matching `--strict` globs, while the rest stays on Standard |
+| `strict_gate.py` | the Strict profile on chosen paths of a project in any supported language: 100% line and branch coverage (coverage.py, lcov, Cobertura, JaCoCo/Kover, Clover, Go) and zero surviving mutants (Stryker, PIT, mutmut, gremlins, cargo-mutants) for files matching `--strict` globs, while the rest stays on Standard. Fails when a strict file is missing from the coverage report or a glob matches nothing |
 
 The skill copies the scripts into each project (`tools/quality/`) so CI and teammates
 have them.
